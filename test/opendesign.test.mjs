@@ -361,7 +361,10 @@ describe('opendesign — query flow', () => {
     assert.equal(outcome.result.amount, 42.5)
     assert.equal(outcome.result.kind, 'quota')
     assert.equal(outcome.result.windows.length, 1)
-    assert.equal(outcome.result.display, '7 天 剩 67%')
+    // The wallet figure is appended to the window shares, not substituted for
+    // them: both are actionable, and the chip renders this same string when it
+    // has no share to draw.
+    assert.equal(outcome.result.display, '7 天 剩 67% · $42.50')
     // The control plane, not the inference gateway, is what gets contacted.
     assert.ok(calls.every((call) => call.url.startsWith(DEFAULT_AMR_API_URL)))
     assert.ok(calls.some((call) => call.url.endsWith('/billing/preflight')))
@@ -370,6 +373,41 @@ describe('opendesign — query flow', () => {
     for (const call of calls) {
       assert.equal(call.init.headers.authorization, 'Bearer ctrl-key-from-vela-login')
     }
+  })
+
+  it('lists a five-hour window before the weekly one and keeps the wallet last', async () => {
+    // The control plane does not promise an order; the readout does. A plan
+    // fails on whichever window is exhausted, so both shares are named, and the
+    // wallet figure trails them in the one-line form.
+    const plan = {
+      ...PLAN,
+      windows: [
+        ...PLAN.windows,
+        {
+          policyId: 'plan-5h',
+          durationSeconds: 18_000,
+          resetMode: 'rolling',
+          usedCredits: '18',
+          remainingCredits: '82',
+          limitCredits: '100',
+          resetsAt: '2026-10-19T12:00:00.000Z',
+        },
+      ],
+    }
+    const { outcome } = await query({
+      config: { profiles: { prod: profile() } },
+      script: (url) => {
+        if (url.includes('/billing/preflight')) return json({ ...PREFLIGHT, codingPlan: plan })
+        if (url.endsWith('/api/v1/workspaces')) return json(WORKSPACES)
+        return json({}, 404)
+      },
+    })
+    assert.equal(outcome.status, STATUS.OK)
+    assert.deepEqual(
+      outcome.result.windows.map((window) => window.label),
+      ['Design Plan · 5 小时', 'Design Plan · 7 天'],
+    )
+    assert.equal(outcome.result.display, '5 小时 剩 82% · 7 天 剩 67% · $42.50')
   })
 
   it('never calls the session-only coding-plan-usage route', async () => {

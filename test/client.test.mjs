@@ -249,6 +249,28 @@ function nodesByClass(tree, name) {
 }
 
 /**
+ * Flatten a rendered tree to its text, invoking function components the way
+ * `classesOf` does. Needed for chip content, whose parts are elements rather
+ * than bare strings.
+ * @param {unknown} tree
+ * @returns {string}
+ */
+function textContent(tree) {
+  const seen = new Set()
+  const walk = (node) => {
+    if (node === null || node === undefined || node === false) return ''
+    if (typeof node === 'string' || typeof node === 'number') return String(node)
+    if (Array.isArray(node)) return node.map(walk).join('')
+    if (typeof node !== 'object') return ''
+    if (seen.has(node)) return ''
+    seen.add(node)
+    if (typeof node.type === 'function') return walk(node.type(node.props))
+    return (node.children ?? []).map(walk).join('')
+  }
+  return walk(tree)
+}
+
+/**
  * Render the readout with a snapshot as a poll would leave it.
  *
  * The readout's `useState` calls happen in a fixed order — snapshot, error,
@@ -303,6 +325,76 @@ describe('browser half — render', () => {
     assert.equal(labels[0].props['data-empty'], 'false')
     const numbers = nodesByClass(tree, 'dsh-balance-wpct').map(textOf)
     assert.deepEqual(numbers, [' 100%', ' 0%'])
+    // The wallet figure rides along with the windows instead of replacing them:
+    // a plan can be nearly spent while the wallet still holds credit.
+    assert.deepEqual(nodesByClass(tree, 'dsh-balance-wmoney').map(textOf), ['$1.50'])
+  })
+
+  it('shows the wallet figure even when only one window has a share', () => {
+    // Regression: the chip fell back to the host text whenever fewer than two
+    // windows were readable, which silently dropped the wallet figure for a plan
+    // with only a weekly window — the shape OpenDesign bills against today.
+    const snapshot = {
+      routes: [route()],
+      states: [quotaState([
+        { key: 'w7d', label: 'Design Plan · 7 天', used: 5917, limit: 200000, remainingPct: 97, durationSeconds: 604800 },
+      ])],
+      history: {},
+    }
+    const tree = render(snapshot)
+    const textOf = (node) => (node.children ?? []).flat(Infinity).join('')
+    assert.deepEqual(nodesByClass(tree, 'dsh-balance-wlabel').map(textOf), ['周'])
+    assert.deepEqual(nodesByClass(tree, 'dsh-balance-wmoney').map(textOf), ['$1.50'])
+    assert.equal(textContent(nodesByClass(tree, 'dsh-balance-value')[0]), '周 97% · $1.50')
+  })
+
+  it('orders the windows shortest-first even when the host lists them backwards', () => {
+    // `windows` arrives in whatever order the vendor answered in; the binding
+    // 5-hour share belongs to the left of the weekly one either way.
+    const snapshot = {
+      routes: [route()],
+      states: [quotaState([
+        { key: 'w7d', label: 'Design Plan · 7 天', used: 3, limit: 100, remainingPct: 97, durationSeconds: 604800 },
+        { key: 'w5h', label: 'Design Plan · 5 小时', used: 8, limit: 100, remainingPct: 92, durationSeconds: 18000 },
+      ])],
+      history: {},
+    }
+    const tree = render(snapshot)
+    const textOf = (node) => (node.children ?? []).flat(Infinity).join('')
+    assert.deepEqual(nodesByClass(tree, 'dsh-balance-wlabel').map(textOf), ['5小时', '周'])
+  })
+
+  it('omits the wallet segment when the reading carries no amount', () => {
+    const state = quotaState([
+      { key: 'w5h', label: 'Design Plan · 5 小时', used: 1, limit: 2, remainingPct: 50, durationSeconds: 18000 },
+    ])
+    state.result.amount = null
+    const tree = render({ routes: [route()], states: [state], history: {} })
+    const textOf = (node) => (node.children ?? []).flat(Infinity).join('')
+    assert.deepEqual(nodesByClass(tree, 'dsh-balance-wlabel').map(textOf), ['5小时'])
+    assert.equal(nodesByClass(tree, 'dsh-balance-wmoney').length, 0)
+  })
+
+  it('keeps the host text for a reading that has money but no window', () => {
+    // Money-only providers (DeepSeek and friends) already render through the
+    // host's `value`; the chip must not grow a second dollar figure for them.
+    const tree = render({
+      routes: [route({ key: 'deepseek', id: 'deepseek', label: 'DeepSeek', billing: 'api', controlPlane: false })],
+      states: [{
+        key: 'deepseek',
+        status: 'ok',
+        url: 'https://api.deepseek.com/user/balance',
+        message: null,
+        raw: null,
+        queriedAt: Date.now(),
+        value: '$1.50',
+        stale: false,
+        result: { kind: 'balance', currency: 'USD', amount: 1.5, display: '$1.50', detail: [], windows: [] },
+      }],
+      history: {},
+    })
+    assert.equal(textContent(nodesByClass(tree, 'dsh-balance-value')[0]), '$1.50')
+    assert.equal(nodesByClass(tree, 'dsh-balance-wmoney').length, 0)
   })
 
   it('renders the panel shell when opened with no reading yet', () => {

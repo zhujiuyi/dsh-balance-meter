@@ -39,6 +39,21 @@ window.__ModuleLoader__.load({
 		const SNAPSHOT_PATH = '/api/balance-meter/snapshot'
 		/** How often the readout re-reads the host cache. Cheap: it is a local read. */
 		const POLL_MS = 10000
+
+		/**
+		 * Format a result's money the way the host does (plugin/parse.mjs).
+		 * An unknown currency code degrades to a `CODE ` prefix, never to a guess.
+		 * @param {number} amount
+		 * @param {string | null | undefined} currency
+		 * @returns {string}
+		 */
+		function chipMoney(amount, currency) {
+			const code = typeof currency === 'string' && currency !== '' ? currency.toUpperCase() : ''
+			const symbols = { CNY: '¥', RMB: '¥', USD: '$', EUR: '€', GBP: '£', JPY: '¥' }
+			const symbol = code === '' ? '' : symbols[code] ?? `${code} `
+			return `${symbol}${amount.toFixed(2)}`
+		}
+
 		/** Fields the configuration form edits, each with its own dictionary keys. */
 		const FORM_FIELDS = [
 			{ name: 'primary', label: 'fieldPrimary', hint: 'fieldPrimaryHint' },
@@ -185,6 +200,7 @@ window.__ModuleLoader__.load({
 			'.dsh-balance-wlabel[data-kind="week"]{color:#58a6ff}',
 			'.dsh-balance-wlabel[data-empty="true"]{color:#f85149}',
 			'.dsh-balance-wpct{color:#f0f6fc}',
+			'.dsh-balance-wmoney{color:#f0f6fc;font-weight:600;font-variant-numeric:tabular-nums}',
 			'.dsh-balance-sep{color:var(--dsw-alias-label-tertiary)}',
 			'.dsh-balance-value[data-ok="false"]{color:var(--dsw-alias-label-tertiary)}',
 			'.dsh-balance-chev{width:10px;height:10px;flex:none;color:var(--dsw-alias-label-tertiary);transition:transform .3s cubic-bezier(.16,1,.3,1)}',
@@ -612,19 +628,35 @@ window.__ModuleLoader__.load({
 				return value
 			}
 			const windowKind = (label) => (/周|week|7\s*天/iu.test(String(label ?? '')) ? 'week' : 'time')
-			const chipWindows = windows.filter((w) => typeof w.remainingPct === 'number').slice(0, 2)
+			// One readout, every figure the provider actually reports: each measurable
+			// Design Plan window (5-hour, weekly) plus the wallet balance when one is
+			// known — at most three parts. Windows sort shortest-first so the binding
+			// 5-hour share sits left of the weekly one, and money rides alongside
+			// instead of replacing them: a plan can be nearly spent while the wallet
+			// still holds credit, and both are actionable.
+			const chipWindows = windows
+				.filter((w) => typeof w.remainingPct === 'number')
+				.sort((left, right) => (Number(left.durationSeconds) || 0) - (Number(right.durationSeconds) || 0))
+				.slice(0, 2)
+			const readResult = state === undefined || state === null ? null : state.result
+			const wallet = readResult !== null && readResult !== undefined
+				&& typeof readResult.amount === 'number' && Number.isFinite(readResult.amount)
+				? chipMoney(readResult.amount, readResult.currency)
+				: null
 			const chipParts = []
-			if (chipWindows.length >= 2) {
-				for (const [index, w] of chipWindows.entries()) {
-					if (index > 0) chipParts.push(h('span', { className: 'dsh-balance-sep', 'aria-hidden': 'true' }, ' · '))
-					const pct = Math.max(0, Math.round(w.remainingPct))
-					chipParts.push(h('span', {
-						className: 'dsh-balance-wlabel',
-						'data-kind': windowKind(w.label),
-						'data-empty': pct <= 0 ? 'true' : 'false',
-					}, shortWindowLabel(w.label)))
-					chipParts.push(h('span', { className: 'dsh-balance-wpct' }, ` ${pct}%`))
-				}
+			for (const [index, w] of chipWindows.entries()) {
+				if (index > 0) chipParts.push(h('span', { className: 'dsh-balance-sep', 'aria-hidden': 'true' }, ' · '))
+				const pct = Math.max(0, Math.round(w.remainingPct))
+				chipParts.push(h('span', {
+					className: 'dsh-balance-wlabel',
+					'data-kind': windowKind(w.label),
+					'data-empty': pct <= 0 ? 'true' : 'false',
+				}, shortWindowLabel(w.label)))
+				chipParts.push(h('span', { className: 'dsh-balance-wpct' }, ` ${pct}%`))
+			}
+			if (wallet !== null && chipParts.length > 0) {
+				chipParts.push(h('span', { className: 'dsh-balance-sep', 'aria-hidden': 'true' }, ' · '))
+				chipParts.push(h('span', { className: 'dsh-balance-wmoney' }, wallet))
 			}
 			const chipContent = chipParts.length > 0 ? chipParts : text
 
