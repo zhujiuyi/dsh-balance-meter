@@ -514,10 +514,13 @@ function success(url, snapshot) {
   // A Design Plan fails on whichever window is exhausted, so the readout lists
   // every measurable window (5-hour + 7-day) instead of only the nearest-term
   // one. "剩" is spelled out because the bare percentage alone is ambiguous.
-  const display = measured.length > 0
-    ? measured
-        .map((window) => `${window.label.replace('Design Plan · ', '')} 剩 ${window.remainingPct.toFixed(0)}%`)
-        .join(' · ')
+  // Every measurable window is listed, and the wallet figure is appended
+  // rather than substituted: a plan can be nearly spent while the wallet
+  // still holds credit, and both are actionable.
+  const shares = measured
+    .map((window) => `${window.label.replace('Design Plan · ', '')} 剩 ${window.remainingPct.toFixed(0)}%`)
+  const display = shares.length > 0
+    ? [...shares, ...(money === null ? [] : [money])].join(' · ')
     : money ?? '已读取'
 
   const detail = [
