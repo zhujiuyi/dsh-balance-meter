@@ -214,4 +214,4 @@ Design spec: [docs/superpowers/specs/2026-10-14-dsh-balance-meter-design.md](doc
 
 ## License
 
-MIT
+[MIT + NO CLAUDE (MITNC-1.0)](LICENSE) applies only to material for which zhujiuyi holds copyright and has the right to license. Third-party material retains its original licenses; licenses already granted for earlier versions remain unaffected.
