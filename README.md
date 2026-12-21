@@ -106,7 +106,7 @@ dsh plugin --profile desktop remove @zhujiuyi/dsh-balance
 
 Mostly you don't do anything. Three ways in:
 
-1. **Glance** — the readout is always on the stats row: money for API credit, a percentage for subscriptions.
+1. **Glance** — the readout is always on the stats row: money for API credit, a percentage for subscriptions — and both at once when an account carries a wallet next to a plan.
 2. **Click** — provider, billing mode, endpoint, last-read time, and every quota window with its own bar.
 3. **Ask** — say "how much quota is left" and the agent calls the `balance_check` tool.
 
@@ -206,7 +206,7 @@ This is the DSH port of [ccgui-plugin-balance-meter](https://github.com/zhujiuyi
 | Networking | Host requires pre-declared domains, hence `exec:curl` | Plain `fetch` in-process |
 | Route detection | Sniffs gateway hostnames | `ctx.llm.listProviders()` + profile |
 
-Also: the readout sits on the composer stats row (`conversation.composer.dock`) rather than a status bar, and it lists **every readable window side by side** (5-hour · weekly · monthly) — a plan stops you on whichever window is exhausted first, not on the shortest one. On the chip the 5-hour label is green, the weekly label blue, a 0%-remaining label turns red, and the numbers stay white.
+Also: the readout sits on the composer stats row (`conversation.composer.dock`) rather than a status bar, and it lists **every readable window side by side** (5-hour · weekly · monthly) and **appends the wallet balance when the account carries one** (`周 97% · $5.40`) — a plan stops you on whichever window is exhausted first, not on the shortest one. Windows are ordered shortest-first whatever order the control plane answers in. On the chip the 5-hour label is green, the weekly label blue, a 0%-remaining label turns red, and the numbers and the money stay white.
 
 Design spec: [docs/superpowers/specs/2026-10-14-dsh-balance-meter-design.md](docs/superpowers/specs/2026-10-14-dsh-balance-meter-design.md).
 

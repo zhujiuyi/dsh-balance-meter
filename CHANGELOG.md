@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **The composer chip shows the wallet balance alongside the quota windows.**
+  It lists every figure the provider actually reports, at most three: the
+  5-hour share, the weekly share, and — when the account carries one — the
+  wallet figure, e.g. `5小时 82% · 周 97% · $5.40`. Two things were in the way
+  before: the chip drew windows only when there were at least two of them, so a
+  plan with a single readable window fell back to the host's text and never
+  showed the money at all; and OpenDesign's `display` string listed the windows
+  without the wallet figure. Windows are now ordered shortest-first regardless
+  of the order the control plane answers in, OpenDesign's `display` — what
+  `balance_check` returns and what the chip falls back to — appends the wallet
+  after the shares, and a scheme whose plan has a single window finally shows
+  the money next to it. A reading with no money keeps its previous rendering
+  (`¥12.34`), and a reading with no window still shows the host text.
+
 ## 0.3.0
 
 First release to carry a merged community contribution
